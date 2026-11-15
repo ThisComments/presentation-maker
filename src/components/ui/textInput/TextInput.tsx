@@ -22,13 +22,7 @@ function TextInput({
             value={value}
             placeholder={placeholder}
             onChange={event => onChange(event.currentTarget.value)}
-            className={`
-                ${styles.input}
-                ${type === 'color'
-                    ? styles.color 
-                    : ''}
-                ${className}
-            `}
+            className={`${styles.input} ${type === 'color' ? styles.color : ''} ${className}`}
         />
     );
 }

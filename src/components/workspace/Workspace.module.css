@@ -16,7 +16,7 @@
 .slide {
     width: 100%;
     max-width: 960px;
-    box-shadow: 0 16px rgba(0, 0, 0, 0.18);
+    border: 2px solid #d6d9de;
 }
 
 .empty {

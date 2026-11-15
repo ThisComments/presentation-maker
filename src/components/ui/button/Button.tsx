@@ -19,11 +19,7 @@ function Button({
     return (
         <button
             type="button"
-            className={`
-                ${styles.button} 
-                ${styles[variant]} 
-                ${className}
-            `}
+            className={`${styles.button} ${styles[variant]} ${className}`}
             onClick={onClick}
             disabled={disabled}
         >
