@@ -3,6 +3,7 @@ import styles from './Button.module.css';
 type ButtonProps = {
     text: string;
     onClick: () => void;
+    title?: string;
     className?: string;
     disabled?: boolean;
     variant?: 'primary' | 'secondary' | 'danger';
@@ -11,6 +12,7 @@ type ButtonProps = {
 function Button({
     text,
     onClick,
+    title = '',
     className = '',
     disabled = false,
     variant = 'secondary'
@@ -19,11 +21,8 @@ function Button({
     return (
         <button
             type="button"
-            className={`
-                ${styles.button} 
-                ${styles[variant]} 
-                ${className}
-            `}
+            title={title}
+            className={`${styles.button} ${styles[variant]} ${className}`}
             onClick={onClick}
             disabled={disabled}
         >

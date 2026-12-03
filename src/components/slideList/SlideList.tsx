@@ -39,14 +39,7 @@ function SlideList({
 
                     return (
                         <li key={slide.id} className={styles.item}>
-                            <div
-                                className={`
-                                    ${styles.thumbnail}
-                                    ${isActive 
-                                        ? styles.active 
-                                        : ''}
-                                `}
-                            >
+                            <div className={`${styles.thumbnail} ${isActive ? styles.active : ''}`}>
                                 <SlidePreview slide={slide} />
                                 <button
                                     type="button"
