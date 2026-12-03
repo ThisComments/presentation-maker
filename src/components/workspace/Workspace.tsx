@@ -1,30 +1,29 @@
-import { useState, useEffect, useRef } from 'react';
-import type { Presentation } from '../../types/presentation.js';
+import { useEffect, useRef } from 'react';
 import type { Slide } from '../../types/slide.js';
-import { getActiveSlideId, dispatch } from '../../editor.js';
+import { dispatch } from '../../editor.js';
 import { modifySlide } from '../../functions/presentation.js';
 import { removeObject } from '../../functions/objects.js';
 import { useDragObjects } from '../../hooks/useDragObjects.js';
 import { useResizeObject } from '../../hooks/useResizeObject.js';
 import { SlidePreview } from '../slidePreview/SlidePreview.js';
-import { SlideProperties } from '../slideProperties/SlideProperties.js';
 import styles from './Workspace.module.css';
+import { DraftTextStyle } from '../textStylePanel/TextStylePanel.js';
 
 type WorkspaceProps = {
-    presentation: Presentation;
+    slide: Slide | undefined;
+    draftTextStyle: DraftTextStyle;
+    selectedObjectIds: string[];
+    setSelectedObjectIds: React.Dispatch<React.SetStateAction<string[]>>;
 }
 
 function Workspace({ 
-    presentation 
+    slide,
+    draftTextStyle,
+    selectedObjectIds,
+    setSelectedObjectIds
 }: WorkspaceProps)
 {
-    const activeSlideId = getActiveSlideId();
-
-    const slide = presentation.slides.find(s => s.id === activeSlideId)
-        || presentation.slides[0];
-
     const slideRef = useRef<HTMLDivElement>(null);
-    const [selectedObjectIds, setSelectedObjectIds] = useState<string[]>([]);
 
     const {
         movingObjectIds,
@@ -45,10 +44,6 @@ function Workspace({
         slide,
         slideRef
     });
-
-    useEffect(() => {
-        setSelectedObjectIds([]);
-    }, [slide?.id]);
 
     useEffect(() => {
         function handleKeyDown(event: KeyboardEvent): void
@@ -92,7 +87,7 @@ function Workspace({
         return () => {
             window.removeEventListener('keydown', handleKeyDown);
         };
-    }, [slide, selectedObjectIds]);
+    }, [slide, selectedObjectIds, setSelectedObjectIds]);
 
     function handleClearSelection(): void
     {
@@ -104,7 +99,7 @@ function Workspace({
         return (
             <div className={styles.workspace}>
                 <p className={styles.empty}>
-                    Нет слайдов. Нажмите "Добавить слайд", чтобы начать.
+                    Нет слайдов. Нажмите "+", чтобы добавить первый слайд.
                 </p>
             </div>
         );
@@ -112,13 +107,17 @@ function Workspace({
 
     return (
         <div className={styles.workspace}>
-            <div className={styles.canvas} onMouseDown={handleClearSelection}>
+            <div
+                className={styles.canvas}
+                onMouseDown={handleClearSelection}
+            >
                 <SlidePreview
                     ref={slideRef}
                     slide={slide}
                     className={styles.slide}
                     selectedObjectIds={selectedObjectIds}
                     movingObjectIds={movingObjectIds}
+                    draftTextStyle={draftTextStyle}
                     dragDelta={dragDelta}
                     resizingObjectId={resizingObjectId}
                     resizeDelta={resizeDelta}
@@ -127,7 +126,6 @@ function Workspace({
                     onSlideMouseDown={handleClearSelection}
                 />
             </div>
-            <SlideProperties slide={slide} />
         </div>
     );
 }

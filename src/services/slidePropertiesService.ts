@@ -1,9 +1,9 @@
 import type { Slide } from '../types/slide.js';
 import type { Point, Size, TextStyle } from '../types/objects.js';
+import { SLIDE_WIDTH, SLIDE_HEIGHT } from '../constants.js';
 import {
     addTextToSlide,
-    addImageToSlide,
-    changeSlideBackgroundImage
+    addImageToSlide
 } from '../editor.js';
 import {
     isImageFile,
@@ -19,13 +19,21 @@ const NEW_TEXT_STYLE: TextStyle = {
     fontSize: 24,
     color: '#000000'
 };
-const MAX_IMAGE_SIZE: Size = { width: 400, height: 300 };
+const DEFAULT_IMAGE_SIZE: Size = { width: 300, height: 200 };
 
 function getNewObjectPosition(slide: Slide): Point
 {
     const offset = (slide.objects.length % 8) * 24;
 
     return { x: 50 + offset, y: 50 + offset };
+}
+
+function getCenteredPosition(size: Size): Point
+{
+    return {
+        x: Math.round((SLIDE_WIDTH - size.width) / 2),
+        y: Math.round((SLIDE_HEIGHT - size.height) / 2)
+    };
 }
 
 function addTextObjectToSlide(slide: Slide): void
@@ -57,12 +65,6 @@ async function readImageFile(file: File): Promise<string>
     }
 }
 
-async function setSlideBackgroundImage(slideId: string, file: File): Promise<void>
-{
-    const src = await readImageFile(file);
-    changeSlideBackgroundImage(slideId, src);
-}
-
 async function addImageObjectToSlide(slide: Slide, file: File): Promise<void>
 {
     const src = await readImageFile(file);
@@ -71,7 +73,7 @@ async function addImageObjectToSlide(slide: Slide, file: File): Promise<void>
 
     try
     {
-        size = fitSize(await loadImageSize(src), MAX_IMAGE_SIZE);
+        size = fitSize(await loadImageSize(src), DEFAULT_IMAGE_SIZE);
     }
     catch
     {
@@ -81,7 +83,7 @@ async function addImageObjectToSlide(slide: Slide, file: File): Promise<void>
     addImageToSlide(
         slide.id,
         crypto.randomUUID(),
-        getNewObjectPosition(slide),
+        getCenteredPosition(size),
         size,
         src
     );
@@ -90,5 +92,5 @@ async function addImageObjectToSlide(slide: Slide, file: File): Promise<void>
 export {
     addTextObjectToSlide,
     addImageObjectToSlide,
-    setSlideBackgroundImage
+    readImageFile,
 };

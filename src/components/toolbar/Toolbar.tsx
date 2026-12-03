@@ -1,6 +1,7 @@
 import type { Presentation } from '../../types/presentation.js';
 import { updatePresentationName } from '../../functions/presentation.js';
-import { dispatch, addNewSlide, setPreviewMode } from '../../editor.js';
+import { dispatch, setPreviewMode } from '../../editor.js';
+import { usePdfExport } from '../../hooks/usePdfExport.js';
 import { TextInput } from '../ui/textInput/TextInput.js';
 import { Button } from '../ui/button/Button.js';
 import styles from './Toolbar.module.css';
@@ -10,9 +11,11 @@ type ToolbarProps = {
 }
 
 function Toolbar({ 
-    presentation 
+    presentation
 }: ToolbarProps)
 {
+    const { exportToPdf, isExporting } = usePdfExport();
+
     return (
         <div className={styles.toolbar}>
             <TextInput
@@ -21,14 +24,12 @@ function Toolbar({
                 placeholder="Название презентации"
                 onChange={name => dispatch(updatePresentationName, name)}
             />
+
             <div className={styles.actions}>
                 <Button
-                    text="Добавить слайд"
-                    onClick={() => addNewSlide(crypto.randomUUID())}
-                />
-                <Button
-                    text="Сохранить"
-                    onClick={() => {}}
+                    text={isExporting ? 'Экспорт…' : 'Экспорт PDF'}
+                    disabled={presentation.slides.length === 0 || isExporting}
+                    onClick={() => exportToPdf(presentation)}
                 />
                 <Button
                     text="Просмотр"

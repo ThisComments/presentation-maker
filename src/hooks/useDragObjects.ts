@@ -42,7 +42,6 @@ function useDragObjects({
             return;
         }
 
-        event.preventDefault();
         event.stopPropagation();
 
         const isShift = event.shiftKey;

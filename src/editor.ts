@@ -1,9 +1,13 @@
 import type { Presentation } from './types/presentation.js';
 import type { Point, Size, TextStyle } from './types/objects.js';
+import type { Background, Slide } from './types/slide.js';
 
 import {
     addSlide,
-    removeSlides
+    removeSlides,
+    setSlideBackgroundColor,
+    setSlideBackgroundImage,
+    setGradientBackground
 } from './functions/slide.js';
 
 import {
@@ -11,18 +15,13 @@ import {
     addMediaObject
 } from './functions/objects.js';
 
-import {
-    setSlideBackgroundColor,
-    setSlideBackgroundImage,
-    setGradientBackground,
-    clearSlideBackground
-} from './functions/slide.js';
 import { modifySlide as modifyPresentationSlide } from './functions/presentation.js';
-import { Slide } from './types/slide.js';
 
 let currentPresentation: Presentation | null = null;
+let past: Presentation[] = [];
+let future: Presentation[] = [];
 
-let editorChangeHandler: (() => void) | null = null;
+const editorChangeHandlers = new Set<() => void>();
 
 let previewSlideIndex = 0;
 let activeSlideId: string | null = null;
@@ -34,14 +33,20 @@ type Modifier<P = any> = (
     params: P
 ) => Presentation;
 
-function addEditorChangeHandler(handler: () => void): void
+function addEditorChangeHandler(handler: () => void): () => void
 {
-    editorChangeHandler = handler;
+    editorChangeHandlers.add(handler);
+
+    return () => {
+        editorChangeHandlers.delete(handler);
+    };
 }
 
 function setInitialState(presentation: Presentation): void
 {
     currentPresentation = presentation;
+    past = [];
+    future = [];
 
     activeSlideId = presentation.slides[0]?.id ?? null;
     pendingDeleteSlideId = null;
@@ -51,9 +56,9 @@ function setInitialState(presentation: Presentation): void
 
 function notifyChange(): void
 {
-    if (editorChangeHandler)
+    for (const handler of editorChangeHandlers)
     {
-        editorChangeHandler();
+        handler();
     }
 }
 
@@ -114,13 +119,72 @@ function dispatch(modifier: Modifier, params: any = null): void
         return;
     }
 
-    currentPresentation = modifier(
+    const nextPresentation = modifier(
         currentPresentation,
         params
     );
 
+    if (nextPresentation === currentPresentation)
+    {
+        return;
+    }
+
+    past = [...past, currentPresentation];
+    future = [];
+    currentPresentation = nextPresentation;
+
     reconcileState();
     notifyChange();
+}
+
+function undo(): void
+{
+    if (past.length === 0 || !currentPresentation)
+    {
+        return;
+    }
+
+    future = [currentPresentation, ...future];
+    const previous = past[past.length - 1];
+    past = past.slice(0, -1);
+    currentPresentation = previous;
+
+    reconcileState();
+    notifyChange();
+}
+
+function redo(): void
+{
+    if (future.length === 0 || !currentPresentation)
+    {
+        return;
+    }
+
+    past = [...past, currentPresentation];
+    const next = future[0];
+    future = future.slice(1);
+    currentPresentation = next;
+
+    reconcileState();
+    notifyChange();
+}
+
+function getCanUndo(): boolean
+{
+    return past.length > 0;
+}
+
+function getCanRedo(): boolean
+{
+    return future.length > 0;
+}
+
+function getHistoryState(): { canUndo: boolean; canRedo: boolean }
+{
+    return {
+        canUndo: getCanUndo(),
+        canRedo: getCanRedo()
+    };
 }
 
 function modifySlide(slideId: string, modifier: (slide: Slide) => Slide): void
@@ -215,20 +279,52 @@ function handleKeyboardEvent(event: KeyboardEvent): void
         return;
     }
 
-    if (!previewMode)
+    if (previewMode)
+    {
+        if (event.key === 'ArrowRight' || event.key === 'PageDown')
+        {
+            event.preventDefault();
+            setPreviewSlideIndex(previewSlideIndex + 1);
+        }
+        else if (event.key === 'ArrowLeft' || event.key === 'PageUp')
+        {
+            event.preventDefault();
+            setPreviewSlideIndex(previewSlideIndex - 1);
+        }
+
+        return;
+    }
+
+    const target = event.target as HTMLElement | null;
+    const isInput = target && (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable
+    );
+
+    if (isInput)
     {
         return;
     }
 
-    if (event.key === 'ArrowRight' || event.key === 'PageDown')
+    const isModifierPressed = event.ctrlKey;
+    if (!isModifierPressed)
     {
-        event.preventDefault();
-        setPreviewSlideIndex(previewSlideIndex + 1);
+        return;
     }
-    else if (event.key === 'ArrowLeft' || event.key === 'PageUp')
+
+    const isUndoKey = !event.shiftKey && (event.code === 'KeyZ');
+    const isRedoKey = (!event.shiftKey && (event.code === 'KeyY')) || (event.shiftKey && (event.code === 'KeyZ'));
+
+    if (isUndoKey)
     {
         event.preventDefault();
-        setPreviewSlideIndex(previewSlideIndex - 1);
+        undo();
+    }
+    else if (isRedoKey)
+    {
+        event.preventDefault();
+        redo();
     }
 }
 
@@ -389,52 +485,47 @@ function addImageToSlide(
     );
 }
 
-function changeSlideBackgroundColor(slideId: string, color: string): void
+function applyBackgroundToSlide(slide: Slide, background: Background): Slide
+{
+    switch (background.type)
+    {
+        case 'color':
+            return setSlideBackgroundColor(slide, background.color);
+        case 'image':
+            return setSlideBackgroundImage(slide, background.src);
+        case 'gradient':
+            return setGradientBackground(slide, background.colors, background.angle);
+    }
+}
+
+function changeSlideBackground(slideId: string, background: Background): void
 {
     modifySlide(
         slideId,
-        slide => setSlideBackgroundColor(
-            slide,
-            color
-        )
+        slide => applyBackgroundToSlide(slide, background)
     );
 }
 
-function changeSlideBackgroundImage(slideId: string,imageUrl: string): void
+function changeAllSlidesBackground(background: Background): void
 {
-    modifySlide(
-        slideId,
-        slide => setSlideBackgroundImage(
-            slide,
-            imageUrl
+    dispatch((presentation: Presentation) => ({
+        ...presentation,
+        slides: presentation.slides.map(slide =>
+            applyBackgroundToSlide(slide, background)
         )
-    );
-}
-
-function changeSlideGradient(slideId: string, colors: string[], angle?: number): void
-{
-    modifySlide(
-        slideId,
-        slide => setGradientBackground(
-            slide,
-            colors,
-            angle
-        )
-    );
-}
-
-function resetSlideBackground(slideId: string): void
-{
-    modifySlide(
-        slideId,
-        slide => clearSlideBackground(slide)
-    );
+    }));
 }
 
 export {
     setInitialState,
     getState,
     dispatch,
+
+    undo,
+    redo,
+    getCanUndo,
+    getCanRedo,
+    getHistoryState,
 
     addEditorChangeHandler,
 
@@ -458,8 +549,6 @@ export {
     addTextToSlide,
     addImageToSlide,
 
-    changeSlideBackgroundColor,
-    changeSlideBackgroundImage,
-    changeSlideGradient,
-    resetSlideBackground
+    changeSlideBackground,
+    changeAllSlidesBackground,
 };

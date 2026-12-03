@@ -1,58 +1,26 @@
 import { forwardRef } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
-import type { Slide, Background } from '../../types/slide.js';
-import type { Point, Size } from '../../types/objects.js';
-import { SLIDE_WIDTH, SLIDE_HEIGHT, DEFAULT_COLOR } from '../../constants.js';
+import type { Slide } from '../../types/slide.js';
+import type { Point } from '../../types/objects.js';
+import type { ResizeHandle, ResizeDelta } from '../../hooks/useResizeObject.js';
+import { SLIDE_WIDTH, SLIDE_HEIGHT } from '../../constants.js';
+import { getBackgroundStyle } from '../../utils/background.js';
 import { SlideObject } from '../slideObject/SlideObject.js';
 import styles from './SlidePreview.module.css';
+import { DraftTextStyle } from '../textStylePanel/TextStylePanel.js';
 
 type SlidePreviewProps = {
     slide: Slide;
     className?: string;
     selectedObjectIds?: string[];
     movingObjectIds?: string[];
+    draftTextStyle?: DraftTextStyle;
     dragDelta?: Point | null;
     resizingObjectId?: string | null;
-    resizeDelta?: Size | null;
+    resizeDelta?: ResizeDelta | null;
     onObjectMouseDown?: (objectId: string, event: MouseEvent) => void;
-    onResizeMouseDown?: (objectId: string, event: MouseEvent) => void;
+    onResizeMouseDown?: (objectId: string, handle: ResizeHandle, event: MouseEvent) => void;
     onSlideMouseDown?: () => void;
-}
-
-function getBackgroundStyle(
-    background: Background
-): CSSProperties
-{
-    switch (background.type)
-    {
-        case 'color':
-            return { backgroundColor: background.color };
-
-        case 'image':
-            return {
-                backgroundColor: DEFAULT_COLOR,
-                backgroundImage: `url("${background.src}")`,
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-            };
-
-        case 'gradient':
-            if (background.colors.length === 0)
-            {
-                return { backgroundColor: DEFAULT_COLOR };
-            }
-
-            if (background.colors.length === 1)
-            {
-                return { backgroundColor: background.colors[0] };
-            }
-
-            return {
-                backgroundColor: DEFAULT_COLOR,
-                backgroundImage:
-                    `linear-gradient(${background.angle}deg, ${background.colors.join(', ')})`
-            };
-    }
 }
 
 const SlidePreview = forwardRef<HTMLDivElement, SlidePreviewProps>(function SlidePreview(
@@ -61,6 +29,7 @@ const SlidePreview = forwardRef<HTMLDivElement, SlidePreviewProps>(function Slid
         className = '',
         selectedObjectIds = [],
         movingObjectIds = [],
+        draftTextStyle,
         dragDelta = null,
         resizingObjectId = null,
         resizeDelta = null,
@@ -91,10 +60,11 @@ const SlidePreview = forwardRef<HTMLDivElement, SlidePreviewProps>(function Slid
                         key={object.id}
                         object={object}
                         isSelected={selectedObjectIds.includes(object.id)}
+                        draftTextStyle={draftTextStyle}
                         dragDelta={isMoving ? dragDelta : null}
                         resizeDelta={isResizing ? resizeDelta : null}
                         onMouseDown={event => onObjectMouseDown?.(object.id, event)}
-                        onResizeMouseDown={event => onResizeMouseDown?.(object.id, event)}
+                        onResizeMouseDown={(handle, event) => onResizeMouseDown?.(object.id, handle, event)}
                     />
                 );
             })}

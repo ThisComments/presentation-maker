@@ -2,13 +2,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     padding: 10px;
     background: #ffffff;
     border-bottom: 1px solid #d6d9de;
 }
 
 .name {
-    width: 200px;
+    width: 240px;
     font-size: 16px;
 }
 
