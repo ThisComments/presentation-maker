@@ -1,11 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
 import type { RefObject, MouseEvent as ReactMouseEvent } from 'react';
-import type { Slide } from '../types/slide.js';
 import type { Point } from '../types/objects.js';
 import { SLIDE_WIDTH } from '../constants.js';
-import { dispatch } from '../editor.js';
-import { modifySlide } from '../functions/presentation.js';
-import { moveObject } from '../functions/objects.js';
+import { useAppDispatch, useAppSelector } from '../store/hooks.js';
+import { selectActiveSlide, selectSelectedObjectIds } from '../store/selectors.js';
+import {
+    moveObjects,
+    setSelectedObjectIds,
+    toggleObjectSelection,
+} from '../store/slices/presentationSlice.js';
 
 type DragState = {
     clickedObjectId: string;
@@ -17,19 +20,15 @@ type DragState = {
 }
 
 type UseDragObjectsParams = {
-    slide: Slide | undefined;
     slideRef: RefObject<HTMLDivElement | null>;
-    selectedObjectIds: string[];
-    setSelectedObjectIds: React.Dispatch<React.SetStateAction<string[]>>;
 }
 
-function useDragObjects({
-    slide,
-    slideRef,
-    selectedObjectIds,
-    setSelectedObjectIds
-}: UseDragObjectsParams)
+function useDragObjects({ slideRef }: UseDragObjectsParams)
 {
+    const dispatch = useAppDispatch();
+    const slide = useAppSelector(selectActiveSlide);
+    const selectedObjectIds = useAppSelector(selectSelectedObjectIds);
+
     const [movingObjectIds, setMovingObjectIds] = useState<string[]>([]);
     const [dragDelta, setDragDelta] = useState<Point | null>(null);
 
@@ -50,18 +49,14 @@ function useDragObjects({
         if (isShift)
         {
             const isSelected = selectedObjectIds.includes(objectId);
-            const newSelected = isSelected
-                ? selectedObjectIds.filter(id => id !== objectId)
-                : [...selectedObjectIds, objectId];
-
-            setSelectedObjectIds(newSelected);
+            dispatch(toggleObjectSelection(objectId));
 
             if (isSelected)
             {
                 return;
             }
 
-            movingIds = newSelected;
+            movingIds = [...selectedObjectIds, objectId];
         }
         else
         {
@@ -72,7 +67,7 @@ function useDragObjects({
             else
             {
                 movingIds = [objectId];
-                setSelectedObjectIds([objectId]);
+                dispatch(setSelectedObjectIds([objectId]));
             }
         }
 
@@ -93,7 +88,7 @@ function useDragObjects({
             movingObjectIds: movingIds,
             startClient: { x: event.clientX, y: event.clientY },
             initialPositions,
-            hasMoved: false
+            hasMoved: false,
         };
     }
 
@@ -109,7 +104,10 @@ function useDragObjects({
             const dx = event.clientX - startClient.x;
             const dy = event.clientY - startClient.y;
 
-            if (!dragStateRef.current.hasMoved && (Math.abs(dx) > 3 || Math.abs(dy) > 3))
+            if (
+                !dragStateRef.current.hasMoved &&
+                (Math.abs(dx) > 3 || Math.abs(dy) > 3)
+            )
             {
                 dragStateRef.current.hasMoved = true;
                 setMovingObjectIds(ids);
@@ -130,7 +128,7 @@ function useDragObjects({
 
             setDragDelta({
                 x: dx / scale,
-                y: dy / scale
+                y: dy / scale,
             });
         }
 
@@ -147,7 +145,7 @@ function useDragObjects({
                 movingObjectIds: ids,
                 initialPositions,
                 hasMoved,
-                startClient
+                startClient,
             } = dragStateRef.current;
 
             dragStateRef.current = null;
@@ -158,7 +156,7 @@ function useDragObjects({
             {
                 if (!isShift && ids.length > 1)
                 {
-                    setSelectedObjectIds([clickedObjectId]);
+                    dispatch(setSelectedObjectIds([clickedObjectId]));
                 }
                 return;
             }
@@ -179,28 +177,21 @@ function useDragObjects({
             const deltaSlideX = (event.clientX - startClient.x) / scale;
             const deltaSlideY = (event.clientY - startClient.y) / scale;
 
-            dispatch(modifySlide, {
-                slideId: slide.id,
-                modifier: (currentSlide: Slide) =>
+            const positions: Record<string, Point> = {};
+
+            for (const id of ids)
+            {
+                const initialPos = initialPositions[id];
+                if (initialPos)
                 {
-                    let updated = currentSlide;
-
-                    for (const id of ids)
-                    {
-                        const initialPos = initialPositions[id];
-                        if (initialPos)
-                        {
-                            const newPos: Point = {
-                                x: Math.round(initialPos.x + deltaSlideX),
-                                y: Math.round(initialPos.y + deltaSlideY)
-                            };
-                            updated = moveObject(updated, id, newPos);
-                        }
-                    }
-
-                    return updated;
+                    positions[id] = {
+                        x: Math.round(initialPos.x + deltaSlideX),
+                        y: Math.round(initialPos.y + deltaSlideY),
+                    };
                 }
-            });
+            }
+
+            dispatch(moveObjects({ slideId: slide.id, positions }));
         }
 
         document.addEventListener('mousemove', handleMouseMove);
@@ -210,12 +201,12 @@ function useDragObjects({
             document.removeEventListener('mousemove', handleMouseMove);
             document.removeEventListener('mouseup', handleMouseUp);
         };
-    }, [slide, slideRef, setSelectedObjectIds]);
+    }, [slide, slideRef, dispatch]);
 
     return {
         movingObjectIds,
         dragDelta,
-        handleObjectMouseDown
+        handleObjectMouseDown,
     };
 }
 

@@ -1,50 +1,47 @@
-import type { Presentation } from '../../types/presentation.js';
+import { useAppDispatch, useAppSelector } from '../../store/hooks.js';
 import {
-    getActiveSlideId,
-    setActiveSlide,
-    requestSlideDeletion,
+    selectActiveSlideId,
+    selectPendingDeleteSlide,
+    selectSlides,
+} from '../../store/selectors.js';
+import {
     cancelSlideDeletion,
     confirmSlideDeletion,
-    getPendingDeleteSlideId
-} from '../../editor.js';
+    requestSlideDeletion,
+    setActiveSlide,
+} from '../../store/slices/presentationSlice.js';
 import { SlidePreview } from '../slidePreview/SlidePreview.js';
 import { ConfirmDeleteDialog } from '../confirmDeleteDialog/ConfirmDeleteDialog.js';
 import { Button } from '../ui/button/Button.js';
 import styles from './SlideList.module.css';
 
-type SlideListProps = {
-    presentation: Presentation;
-}
-
-function SlideList({ 
-    presentation 
-}: SlideListProps)
+function SlideList()
 {
-    const activeSlideId = getActiveSlideId();
-    const pendingDeleteId = getPendingDeleteSlideId();
-    const pendingSlide = presentation.slides.find(
-        slide => slide.id === pendingDeleteId
-    );
+    const dispatch = useAppDispatch();
+    const slides = useAppSelector(selectSlides);
+    const activeSlideId = useAppSelector(selectActiveSlideId);
+    const pendingSlide = useAppSelector(selectPendingDeleteSlide);
 
     return (
         <div className={styles.sidebar}>
-            {presentation.slides.length === 0 && (
+            {slides.length === 0 && (
                 <p className={styles.empty}>Слайдов пока нет</p>
             )}
 
             <ol className={styles.list}>
-                {presentation.slides.map((slide, index) =>
-                {
+                {slides.map((slide, index) => {
                     const isActive = slide.id === activeSlideId;
 
                     return (
                         <li key={slide.id} className={styles.item}>
-                            <div className={`${styles.thumbnail} ${isActive ? styles.active : ''}`}>
+                            <div
+                                className={`${styles.thumbnail} ${isActive ? styles.active : ''}`}
+                            >
                                 <SlidePreview slide={slide} />
                                 <button
                                     type="button"
                                     className={styles.select}
-                                    onClick={() => setActiveSlide(slide.id)}
+                                    onClick={() => dispatch(setActiveSlide(slide.id))}
                                 />
                             </div>
 
@@ -56,7 +53,9 @@ function SlideList({
                                     text="Удалить"
                                     variant="danger"
                                     className={styles.delete}
-                                    onClick={() => requestSlideDeletion(slide.id)}
+                                    onClick={() =>
+                                        dispatch(requestSlideDeletion(slide.id))
+                                    }
                                 />
                             </div>
                         </li>
@@ -67,8 +66,8 @@ function SlideList({
             {pendingSlide && (
                 <ConfirmDeleteDialog
                     slideName={pendingSlide.name}
-                    onConfirm={confirmSlideDeletion}
-                    onCancel={cancelSlideDeletion}
+                    onConfirm={() => dispatch(confirmSlideDeletion())}
+                    onCancel={() => dispatch(cancelSlideDeletion())}
                 />
             )}
         </div>

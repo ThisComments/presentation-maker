@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
-import type { Slide } from '../../types/slide.js';
-import type { TextObject, TextStyle } from '../../types/objects.js';
-import { dispatch } from '../../editor.js';
-import { modifySlide } from '../../functions/presentation.js';
-import { updateTextObjectStyle } from '../../functions/objects.js';
+import type { TextStyle } from '../../types/objects.js';
+import { useAppDispatch, useAppSelector } from '../../store/hooks.js';
+import {
+    selectActiveSlideId,
+    selectDraftTextStyle,
+    selectSelectedTextObject,
+} from '../../store/selectors.js';
+import { setDraftTextStyle } from '../../store/slices/presentationSlice.js';
 import { toColorInputValue } from '../../utils/color.js';
 import { FONT_OPTIONS, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../../constants.js';
 import { clamp } from '../../utils/clamp.js';
@@ -11,60 +14,73 @@ import { Button } from '../ui/button/Button.js';
 import { TextInput } from '../ui/textInput/TextInput.js';
 import styles from './TextStylePanel.module.css';
 
-type TextStylePanelProps = {
-    slideId: string;
-    object: TextObject;
-    draftTextStyle: DraftTextStyle;
-    setDraftStyle: (draftTextStyle: DraftTextStyle) => void
-}
-
-type DraftTextStyle = { 
-    slideId: string; 
-    objectId: string; 
-    style: TextStyle 
-} | null;
-
-function TextStylePanel({
-    slideId,
-    object,
-    draftTextStyle,
-    setDraftStyle
-}: TextStylePanelProps)
+function TextStylePanel()
 {
-    const [fontSizeInput, setFontSizeInput] = useState(String(object.textStyle.fontSize));
+    const dispatch = useAppDispatch();
+    const slideId = useAppSelector(selectActiveSlideId);
+    const object = useAppSelector(selectSelectedTextObject);
+    const draftTextStyle = useAppSelector(selectDraftTextStyle);
+
+    const activeDraftStyle =
+        object && draftTextStyle && draftTextStyle.objectId === object.id
+            ? draftTextStyle.style
+            : null;
+
+    const currentStyle = activeDraftStyle ?? object?.textStyle;
+
+    const [fontSizeInput, setFontSizeInput] = useState(
+        String(currentStyle?.fontSize ?? MIN_FONT_SIZE)
+    );
 
     useEffect(() => {
-        setFontSizeInput(String(object.textStyle.fontSize));
-    }, [object.id, object.textStyle.fontSize]);
+        if (!currentStyle)
+        {
+            return;
+        }
 
-    const { fontFamily, fontSize, color } = draftTextStyle ? draftTextStyle.style : object.textStyle;
+        setFontSizeInput(prev =>
+            Number(prev) === currentStyle.fontSize && prev.trim() !== ''
+                ? prev
+                : String(currentStyle.fontSize)
+        );
+    }, [object?.id, object?.textStyle.fontSize, activeDraftStyle]);
+
+    if (!slideId || !object || !currentStyle)
+    {
+        return null;
+    }
+
+    const { fontFamily, fontSize, color } = currentStyle;
 
     function applyStyle(newStyle: TextStyle): void
     {
-        setDraftStyle({
-            slideId,
-            objectId: object.id, 
-            style: newStyle
-        });
+        if (!slideId || !object)
+        {
+            return;
+        }
+
+        dispatch(
+            setDraftTextStyle({
+                slideId,
+                objectId: object.id,
+                style: newStyle,
+            })
+        );
     }
 
     function handleFontFamilyChange(newFontFamily: string): void
     {
-        applyStyle(draftTextStyle
-            ? { ...draftTextStyle.style, fontFamily: newFontFamily }
-            : { ...object.textStyle, fontFamily: newFontFamily }
-        );
+        applyStyle({ ...currentStyle!, fontFamily: newFontFamily });
     }
 
     function handleFontSizeStep(delta: number): void
     {
-        const newSize = Math.round(clamp(fontSize + delta, MIN_FONT_SIZE, MAX_FONT_SIZE));
+        const newSize = Math.round(
+            clamp(fontSize + delta, MIN_FONT_SIZE, MAX_FONT_SIZE)
+        );
 
         setFontSizeInput(String(newSize));
-        applyStyle(draftTextStyle
-            ? { ...draftTextStyle.style, fontSize: newSize }
-            : { ...object.textStyle, fontSize: newSize }
-        );
+        applyStyle({ ...currentStyle!, fontSize: newSize });
     }
 
     function handleFontSizeInputChange(value: string): void
@@ -72,40 +88,37 @@ function TextStylePanel({
         setFontSizeInput(value);
 
         const parsed = Number(value);
-        if (value.trim() !== '' && Number.isFinite(parsed) && parsed >= MIN_FONT_SIZE && parsed <= MAX_FONT_SIZE)
+        if (
+            value.trim() !== '' &&
+            Number.isFinite(parsed) &&
+            parsed >= MIN_FONT_SIZE &&
+            parsed <= MAX_FONT_SIZE
+        )
         {
             const newSize = Math.round(parsed);
-            applyStyle(draftTextStyle
-                ? { ...draftTextStyle.style, fontSize: newSize }
-                : { ...object.textStyle, fontSize: newSize }
-            );
+            applyStyle({ ...currentStyle!, fontSize: newSize });
         }
     }
 
     function handleFontSizeBlur(): void
     {
         const parsed = Number(fontSizeInput);
-        const newSize = fontSizeInput.trim() === '' || !Number.isFinite(parsed)
-            ? fontSize
-            : Math.round(clamp(parsed, MIN_FONT_SIZE, MAX_FONT_SIZE));
+        const newSize =
+            fontSizeInput.trim() === '' || !Number.isFinite(parsed)
+                ? fontSize
+                : Math.round(clamp(parsed, MIN_FONT_SIZE, MAX_FONT_SIZE));
 
         setFontSizeInput(String(newSize));
 
         if (newSize !== fontSize)
         {
-            applyStyle(draftTextStyle
-                ? { ...draftTextStyle.style, fontSize: newSize }
-                : { ...object.textStyle, fontSize: newSize }
-            );
+            applyStyle({ ...currentStyle!, fontSize: newSize });
         }
     }
 
     function handleColorChange(newColor: string): void
     {
-        applyStyle(draftTextStyle
-            ? { ...draftTextStyle.style, color: newColor }
-            : { ...object.textStyle, color: newColor }
-        );
+        applyStyle({ ...currentStyle!, color: newColor });
     }
 
     const availableFonts = FONT_OPTIONS.includes(fontFamily)
@@ -119,7 +132,9 @@ function TextStylePanel({
             <select
                 className={styles.select}
                 value={fontFamily}
-                onChange={event => handleFontFamilyChange(event.currentTarget.value)}
+                onChange={event =>
+                    handleFontFamilyChange(event.currentTarget.value)
+                }
             >
                 {availableFonts.map(font => (
                     <option key={font} value={font}>
@@ -141,7 +156,9 @@ function TextStylePanel({
                     max={MAX_FONT_SIZE}
                     className={styles.sizeInput}
                     value={fontSizeInput}
-                    onChange={event => handleFontSizeInputChange(event.currentTarget.value)}
+                    onChange={event =>
+                        handleFontSizeInputChange(event.currentTarget.value)
+                    }
                     onBlur={handleFontSizeBlur}
                 />
                 <Button
@@ -162,5 +179,3 @@ function TextStylePanel({
 }
 
 export { TextStylePanel };
-
-export type { DraftTextStyle };

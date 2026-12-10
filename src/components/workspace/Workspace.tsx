@@ -1,49 +1,34 @@
 import { useEffect, useRef } from 'react';
-import type { Slide } from '../../types/slide.js';
-import { dispatch } from '../../editor.js';
-import { modifySlide } from '../../functions/presentation.js';
-import { removeObject } from '../../functions/objects.js';
+import { useAppDispatch, useAppSelector } from '../../store/hooks.js';
+import { selectActiveSlide, selectSelectedObjectIds } from '../../store/selectors.js';
+import {
+    clearSelection,
+    removeObjects,
+} from '../../store/slices/presentationSlice.js';
 import { useDragObjects } from '../../hooks/useDragObjects.js';
 import { useResizeObject } from '../../hooks/useResizeObject.js';
 import { SlidePreview } from '../slidePreview/SlidePreview.js';
 import styles from './Workspace.module.css';
-import { DraftTextStyle } from '../textStylePanel/TextStylePanel.js';
 
-type WorkspaceProps = {
-    slide: Slide | undefined;
-    draftTextStyle: DraftTextStyle;
-    selectedObjectIds: string[];
-    setSelectedObjectIds: React.Dispatch<React.SetStateAction<string[]>>;
-}
-
-function Workspace({ 
-    slide,
-    draftTextStyle,
-    selectedObjectIds,
-    setSelectedObjectIds
-}: WorkspaceProps)
+function Workspace()
 {
+    const dispatch = useAppDispatch();
+    const slide = useAppSelector(selectActiveSlide);
+    const selectedObjectIds = useAppSelector(selectSelectedObjectIds);
+
     const slideRef = useRef<HTMLDivElement>(null);
 
     const {
         movingObjectIds,
         dragDelta,
-        handleObjectMouseDown
-    } = useDragObjects({
-        slide,
-        slideRef,
-        selectedObjectIds,
-        setSelectedObjectIds
-    });
+        handleObjectMouseDown,
+    } = useDragObjects({ slideRef });
 
     const {
         resizingObjectId,
         resizeDelta,
-        handleResizeMouseDown
-    } = useResizeObject({
-        slide,
-        slideRef
-    });
+        handleResizeMouseDown,
+    } = useResizeObject({ slideRef });
 
     useEffect(() => {
         function handleKeyDown(event: KeyboardEvent): void
@@ -68,17 +53,12 @@ function Workspace({
                 }
 
                 event.preventDefault();
-
-                dispatch(modifySlide, {
-                    slideId: slide.id,
-                    modifier: (currentSlide: Slide) =>
-                        selectedObjectIds.reduce(
-                            (acc, id) => removeObject(acc, id),
-                            currentSlide
-                        )
-                });
-
-                setSelectedObjectIds([]);
+                dispatch(
+                    removeObjects({
+                        slideId: slide.id,
+                        objectIds: selectedObjectIds,
+                    })
+                );
             }
         }
 
@@ -87,11 +67,11 @@ function Workspace({
         return () => {
             window.removeEventListener('keydown', handleKeyDown);
         };
-    }, [slide, selectedObjectIds, setSelectedObjectIds]);
+    }, [slide, selectedObjectIds, dispatch]);
 
     function handleClearSelection(): void
     {
-        setSelectedObjectIds([]);
+        dispatch(clearSelection());
     }
 
     if (!slide)
@@ -114,10 +94,9 @@ function Workspace({
                 <SlidePreview
                     ref={slideRef}
                     slide={slide}
+                    interactive
                     className={styles.slide}
-                    selectedObjectIds={selectedObjectIds}
                     movingObjectIds={movingObjectIds}
-                    draftTextStyle={draftTextStyle}
                     dragDelta={dragDelta}
                     resizingObjectId={resizingObjectId}
                     resizeDelta={resizeDelta}
