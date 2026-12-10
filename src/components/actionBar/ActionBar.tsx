@@ -1,31 +1,31 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { Slide, Background } from '../../types/slide.js';
+import type { Background } from '../../types/slide.js';
+import { useAppDispatch, useAppSelector } from '../../store/hooks.js';
 import {
-    addNewSlide,
+    selectActiveSlide,
+    selectCanRedo,
+    selectCanUndo,
+    selectHasSelectedObjects,
+    selectSelectedTextObject,
+} from '../../store/selectors.js';
+import {
+    addImageObject,
+    addSlide,
+    addTextObject,
+    changeAllSlidesBackground,
     changeSlideBackground,
-    changeAllSlidesBackground
-} from '../../editor.js';
+    redo,
+    undo,
+} from '../../store/slices/presentationSlice.js';
 import {
-    addTextObjectToSlide,
-    addImageObjectToSlide
+    createTextObjectParams,
+    createImageObjectParams,
 } from '../../services/slidePropertiesService.js';
 import { BackgroundModal } from '../backgroundModal/BackgroundModal.js';
 import { TextStylePanel } from '../textStylePanel/TextStylePanel.js';
-import type { DraftTextStyle } from '../textStylePanel/TextStylePanel.js'
 import { Button } from '../ui/button/Button.js';
 import { FileButton } from '../ui/fileButton/FileButton.js';
 import styles from './ActionBar.module.css';
-
-type ActionBarProps = {
-    slide: Slide | undefined;
-    selectedObjectIds: string[];
-    draftTextStyle: DraftTextStyle;
-    setDraftStyle: (draftTextStyle: DraftTextStyle) => void;
-    canUndo: boolean;
-    canRedo: boolean;
-    onUndo: () => void;
-    onRedo: () => void;
-}
 
 async function runImageAction(action: () => Promise<void>): Promise<void>
 {
@@ -35,47 +35,43 @@ async function runImageAction(action: () => Promise<void>): Promise<void>
     }
     catch (error)
     {
-        window.alert(error instanceof Error ? error.message : 'Не удалось обработать изображение');
+        window.alert(
+            error instanceof Error
+                ? error.message
+                : 'Не удалось обработать изображение'
+        );
     }
 }
 
-function ActionBar({
-    slide,
-    selectedObjectIds,
-    draftTextStyle,
-    setDraftStyle,
-    canUndo,
-    canRedo,
-    onUndo,
-    onRedo
-}: ActionBarProps)
+function ActionBar()
 {
-    const [isBackgroundModalOpen, setIsBackgroundModalOpen] = useState(false);
+    const dispatch = useAppDispatch();
+    const slide = useAppSelector(selectActiveSlide);
+    const hasSelectedObjects = useAppSelector(selectHasSelectedObjects);
+    const selectedTextObject = useAppSelector(selectSelectedTextObject);
+    const canUndo = useAppSelector(selectCanUndo);
+    const canRedo = useAppSelector(selectCanRedo);
 
-    const hasSelectedObjects = selectedObjectIds.length > 0;
+    const [isBackgroundModalOpen, setIsBackgroundModalOpen] = useState(false);
 
     useEffect(() => {
         setIsBackgroundModalOpen(false);
     }, [slide?.id, hasSelectedObjects]);
 
-    const selectedObjects = slide
-        ? slide.objects.filter(obj => selectedObjectIds.includes(obj.id))
-        : [];
+    const handleAddImage = useCallback(
+        async (file: File): Promise<void> => {
+            if (!slide)
+            {
+                return;
+            }
 
-    const selectedTextObject =
-        selectedObjects.length === 1 && selectedObjects[0].type === 'text'
-            ? selectedObjects[0]
-            : null;
-
-    const handleAddImage = useCallback(async (file: File): Promise<void> =>
-    {
-        if (!slide)
-        {
-            return;
-        }
-
-        await runImageAction(() => addImageObjectToSlide(slide, file));
-    }, [slide]);
+            await runImageAction(async () => {
+                const params = await createImageObjectParams(slide, file);
+                dispatch(addImageObject(params));
+            });
+        },
+        [slide, dispatch]
+    );
 
     function handleSaveBackground(background: Background): void
     {
@@ -84,13 +80,13 @@ function ActionBar({
             return;
         }
 
-        changeSlideBackground(slide.id, background);
+        dispatch(changeSlideBackground({ slideId: slide.id, background }));
         setIsBackgroundModalOpen(false);
     }
 
     function handleApplyBackgroundToAll(background: Background): void
     {
-        changeAllSlidesBackground(background);
+        dispatch(changeAllSlidesBackground(background));
         setIsBackgroundModalOpen(false);
     }
 
@@ -100,7 +96,7 @@ function ActionBar({
                 text="+"
                 title="Новый слайд"
                 className={styles.addSlide}
-                onClick={() => addNewSlide(crypto.randomUUID())}
+                onClick={() => dispatch(addSlide({ id: crypto.randomUUID() }))}
             />
 
             <div className={styles.divider} />
@@ -109,13 +105,13 @@ function ActionBar({
                 text="↩"
                 title="Отменить"
                 disabled={!canUndo}
-                onClick={onUndo}
+                onClick={() => dispatch(undo())}
             />
             <Button
                 text="↪"
                 title="Восстановить"
                 disabled={!canRedo}
-                onClick={onRedo}
+                onClick={() => dispatch(redo())}
             />
 
             <div className={styles.divider} />
@@ -123,7 +119,9 @@ function ActionBar({
             <Button
                 text="Текст"
                 disabled={!slide}
-                onClick={() => slide && addTextObjectToSlide(slide)}
+                onClick={() =>
+                    slide && dispatch(addTextObject(createTextObjectParams(slide)))
+                }
             />
             <FileButton
                 text="Изображение"
@@ -145,12 +143,7 @@ function ActionBar({
             {slide && selectedTextObject && (
                 <>
                     <div className={styles.divider} />
-                    <TextStylePanel
-                        slideId={slide.id}
-                        object={selectedTextObject}
-                        draftTextStyle={draftTextStyle}
-                        setDraftStyle={setDraftStyle}
-                    />
+                    <TextStylePanel />
                 </>
             )}
 

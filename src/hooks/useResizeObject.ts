@@ -1,12 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
 import type { RefObject, MouseEvent as ReactMouseEvent } from 'react';
-import type { Slide } from '../types/slide.js';
 import type { Point, Size } from '../types/objects.js';
 import { SLIDE_WIDTH, SLIDE_HEIGHT, MIN_OBJECT_SIZE } from '../constants.js';
-import { dispatch } from '../editor.js';
-import { modifySlide } from '../functions/presentation.js';
-import { resizeObject, moveObject } from '../functions/objects.js';
-import { clamp } from '../utils/clamp.js'
+import { useAppDispatch, useAppSelector } from '../store/hooks.js';
+import { selectActiveSlide } from '../store/selectors.js';
+import { resizeObject } from '../store/slices/presentationSlice.js';
+import { clamp } from '../utils/clamp.js';
 
 type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se';
 
@@ -27,7 +26,6 @@ type ResizeState = {
 }
 
 type UseResizeObjectParams = {
-    slide: Slide | undefined;
     slideRef: RefObject<HTMLDivElement | null>;
 }
 
@@ -46,35 +44,43 @@ function calculateResizedBounds(
 
     if (handle === 'se' || handle === 'ne')
     {
-        width = Math.round(clamp(initialSize.width + dx, MIN_OBJECT_SIZE, SLIDE_WIDTH - x));
+        width = Math.round(
+            clamp(initialSize.width + dx, MIN_OBJECT_SIZE, SLIDE_WIDTH - x)
+        );
     }
     else
     {
-        width = Math.round(clamp(initialSize.width - dx, MIN_OBJECT_SIZE, x + initialSize.width));
+        width = Math.round(
+            clamp(initialSize.width - dx, MIN_OBJECT_SIZE, x + initialSize.width)
+        );
         x = Math.max(0, initialPos.x + (initialSize.width - width));
     }
 
     if (handle === 'se' || handle === 'sw')
     {
-        height = Math.round(clamp(initialSize.height + dy, MIN_OBJECT_SIZE, SLIDE_HEIGHT - y));
+        height = Math.round(
+            clamp(initialSize.height + dy, MIN_OBJECT_SIZE, SLIDE_HEIGHT - y)
+        );
     }
     else
     {
-        height = Math.round(clamp(initialSize.height - dy, MIN_OBJECT_SIZE, y + initialSize.height));
+        height = Math.round(
+            clamp(initialSize.height - dy, MIN_OBJECT_SIZE, y + initialSize.height)
+        );
         y = Math.max(0, initialPos.y + (initialSize.height - height));
     }
 
     return {
         position: { x, y },
-        size: { width, height }
+        size: { width, height },
     };
 }
 
-function useResizeObject({
-    slide,
-    slideRef
-}: UseResizeObjectParams)
+function useResizeObject({ slideRef }: UseResizeObjectParams)
 {
+    const dispatch = useAppDispatch();
+    const slide = useAppSelector(selectActiveSlide);
+
     const [resizingObjectId, setResizingObjectId] = useState<string | null>(null);
     const [resizeDelta, setResizeDelta] = useState<ResizeDelta | null>(null);
 
@@ -105,7 +111,7 @@ function useResizeObject({
             startClient: { x: event.clientX, y: event.clientY },
             initialPos: { ...obj.position },
             initialSize: { ...obj.size },
-            hasResized: false
+            hasResized: false,
         };
 
         setResizingObjectId(objectId);
@@ -146,7 +152,7 @@ function useResizeObject({
                 x: position.x - initialPos.x,
                 y: position.y - initialPos.y,
                 width: size.width - initialSize.width,
-                height: size.height - initialSize.height
+                height: size.height - initialSize.height,
             });
         }
 
@@ -163,7 +169,7 @@ function useResizeObject({
                 startClient,
                 initialPos,
                 initialSize,
-                hasResized
+                hasResized,
             } = resizeStateRef.current;
 
             resizeStateRef.current = null;
@@ -194,20 +200,17 @@ function useResizeObject({
                 dy
             );
 
-            dispatch(modifySlide, {
-                slideId: slide.id,
-                modifier: (currentSlide: Slide) =>
-                {
-                    let updated = resizeObject(currentSlide, objectId, size);
+            const hasMoved =
+                position.x !== initialPos.x || position.y !== initialPos.y;
 
-                    if (position.x !== initialPos.x || position.y !== initialPos.y)
-                    {
-                        updated = moveObject(updated, objectId, position);
-                    }
-
-                    return updated;
-                }
-            });
+            dispatch(
+                resizeObject({
+                    slideId: slide.id,
+                    objectId,
+                    size,
+                    ...(hasMoved ? { position } : {}),
+                })
+            );
         }
 
         document.addEventListener('mousemove', handleMouseMove);
@@ -217,12 +220,12 @@ function useResizeObject({
             document.removeEventListener('mousemove', handleMouseMove);
             document.removeEventListener('mouseup', handleMouseUp);
         };
-    }, [slide, slideRef]);
+    }, [slide, slideRef, dispatch]);
 
     return {
         resizingObjectId,
         resizeDelta,
-        handleResizeMouseDown
+        handleResizeMouseDown,
     };
 }
 

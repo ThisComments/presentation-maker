@@ -1,39 +1,43 @@
-import type { Presentation } from '../../types/presentation.js';
+import { useAppDispatch, useAppSelector } from '../../store/hooks.js';
 import {
-    getPreviewSlideIndex,
-    setPreviewSlideIndex
-} from '../../editor.js';
+    selectPreviewSlide,
+    selectPreviewSlideIndex,
+    selectSlides,
+} from '../../store/selectors.js';
+import {
+    setPreviewMode,
+    setPreviewSlideIndex,
+} from '../../store/slices/presentationSlice.js';
 import { SlidePreview } from '../slidePreview/SlidePreview.js';
 import { Button } from '../ui/button/Button.js';
 import styles from './PreviewOverlay.module.css';
 
-type PreviewOverlayProps = {
-    presentation: Presentation;
-    onClose: () => void;
-}
-
-function PreviewOverlay({ 
-    presentation, 
-    onClose 
-}: PreviewOverlayProps)
+function PreviewOverlay()
 {
-    const slideCount = presentation.slides.length;
-    const currentIndex = getPreviewSlideIndex();
-    const slide = presentation.slides[currentIndex];
+    const dispatch = useAppDispatch();
+    const slides = useAppSelector(selectSlides);
+    const currentIndex = useAppSelector(selectPreviewSlideIndex);
+    const slide = useAppSelector(selectPreviewSlide);
+
+    const slideCount = slides.length;
 
     return (
         <div className={styles.overlay}>
             <div className={styles.stage}>
-                {slide
-                    ? <SlidePreview slide={slide} className={styles.slide} />
-                    : <p className={styles.empty}>В презентации нет слайдов</p>}
+                {slide ? (
+                    <SlidePreview slide={slide} className={styles.slide} />
+                ) : (
+                    <p className={styles.empty}>В презентации нет слайдов</p>
+                )}
             </div>
 
             <div className={styles.controls}>
                 <Button
                     text="Назад"
                     disabled={currentIndex <= 0}
-                    onClick={() => setPreviewSlideIndex(currentIndex - 1)}
+                    onClick={() =>
+                        dispatch(setPreviewSlideIndex(currentIndex - 1))
+                    }
                 />
                 <span className={styles.counter}>
                     {slideCount === 0 ? 0 : currentIndex + 1} / {slideCount}
@@ -41,13 +45,15 @@ function PreviewOverlay({
                 <Button
                     text="Вперёд"
                     disabled={currentIndex >= slideCount - 1}
-                    onClick={() => setPreviewSlideIndex(currentIndex + 1)}
+                    onClick={() =>
+                        dispatch(setPreviewSlideIndex(currentIndex + 1))
+                    }
                 />
                 <Button
                     text="Закрыть"
                     variant="danger"
                     className={styles.close}
-                    onClick={onClose}
+                    onClick={() => dispatch(setPreviewMode(false))}
                 />
             </div>
         </div>

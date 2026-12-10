@@ -2,14 +2,10 @@ import type { Slide } from '../types/slide.js';
 import type { Point, Size, TextStyle } from '../types/objects.js';
 import { SLIDE_WIDTH, SLIDE_HEIGHT } from '../constants.js';
 import {
-    addTextToSlide,
-    addImageToSlide
-} from '../editor.js';
-import {
     isImageFile,
     readFileAsDataUrl,
     loadImageSize,
-    fitSize
+    fitSize,
 } from '../utils/image.js';
 
 const NEW_TEXT = 'Новый текст';
@@ -17,7 +13,7 @@ const NEW_TEXT_SIZE: Size = { width: 300, height: 50 };
 const NEW_TEXT_STYLE: TextStyle = {
     fontFamily: 'Arial',
     fontSize: 24,
-    color: '#000000'
+    color: '#000000',
 };
 const DEFAULT_IMAGE_SIZE: Size = { width: 300, height: 200 };
 
@@ -32,20 +28,27 @@ function getCenteredPosition(size: Size): Point
 {
     return {
         x: Math.round((SLIDE_WIDTH - size.width) / 2),
-        y: Math.round((SLIDE_HEIGHT - size.height) / 2)
+        y: Math.round((SLIDE_HEIGHT - size.height) / 2),
     };
 }
 
-function addTextObjectToSlide(slide: Slide): void
+function createTextObjectParams(slide: Slide): {
+    slideId: string;
+    objectId: string;
+    position: Point;
+    size: Size;
+    text: string;
+    textStyle: TextStyle;
+}
 {
-    addTextToSlide(
-        slide.id,
-        crypto.randomUUID(),
-        getNewObjectPosition(slide),
-        NEW_TEXT_SIZE,
-        NEW_TEXT,
-        NEW_TEXT_STYLE
-    );
+    return {
+        slideId: slide.id,
+        objectId: crypto.randomUUID(),
+        position: getNewObjectPosition(slide),
+        size: NEW_TEXT_SIZE,
+        text: NEW_TEXT,
+        textStyle: NEW_TEXT_STYLE,
+    };
 }
 
 async function readImageFile(file: File): Promise<string>
@@ -65,7 +68,16 @@ async function readImageFile(file: File): Promise<string>
     }
 }
 
-async function addImageObjectToSlide(slide: Slide, file: File): Promise<void>
+async function createImageObjectParams(
+    slide: Slide,
+    file: File
+): Promise<{
+    slideId: string;
+    objectId: string;
+    position: Point;
+    size: Size;
+    src: string;
+}>
 {
     const src = await readImageFile(file);
 
@@ -80,17 +92,17 @@ async function addImageObjectToSlide(slide: Slide, file: File): Promise<void>
         throw new Error('Не удалось открыть изображение');
     }
 
-    addImageToSlide(
-        slide.id,
-        crypto.randomUUID(),
-        getCenteredPosition(size),
+    return {
+        slideId: slide.id,
+        objectId: crypto.randomUUID(),
+        position: getCenteredPosition(size),
         size,
-        src
-    );
+        src,
+    };
 }
 
 export {
-    addTextObjectToSlide,
-    addImageObjectToSlide,
+    createTextObjectParams,
+    createImageObjectParams,
     readImageFile,
 };
